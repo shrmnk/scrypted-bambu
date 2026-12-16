@@ -1,7 +1,11 @@
 import { connectScryptedClient } from "@scrypted/client";
 import type { Camera, DeviceCreator, ScryptedDevice, Settings, VideoCamera } from "@scrypted/sdk";
 
-const [scryptedHost, printerHost, accessCode] = process.argv.slice(2);
+import { redactUrl } from "../src/redact.ts";
+import { accessCodeFromEnvOrArgv } from "./access-code.mts";
+
+const [scryptedHost, printerHost, argvCode] = process.argv.slice(2);
+const accessCode = accessCodeFromEnvOrArgv(argvCode);
 const { SCRYPTED_USERNAME: username, SCRYPTED_PASSWORD: password } = process.env;
 if (!scryptedHost || !printerHost || !accessCode || !username || !password) {
   console.error(
@@ -52,7 +56,7 @@ try {
     inputArguments?: string[];
     mediaStreamOptions?: { video?: { codec?: string } };
   }>(stream, "x-scrypted/x-ffmpeg-input");
-  console.log("stream url:", input.url);
+  console.log("stream url:", redactUrl(input.url));
   console.log("stream codec as advertised:", input.mediaStreamOptions?.video?.codec);
 
   // a decoded frame proves the transcoded stream plays
