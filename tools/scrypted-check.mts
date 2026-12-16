@@ -33,17 +33,23 @@ console.log("created", id, "as", JSON.stringify(printer.name), "native id", prin
 console.log("info:", JSON.stringify(printer.info));
 console.log("interfaces:", printer.interfaces.join(", "));
 const settings = await printer.getSettings();
-console.log("camera setting:", settings.find((s) => s.key === "camera")?.value);
+const camera = settings.find((s) => s.key === "camera")?.value;
+console.log("camera setting:", camera);
 
 try {
-  const started = Date.now();
-  const snapshot = await sdk.mediaManager.convertMediaObjectToBuffer(
-    await printer.takePicture(),
-    "image/jpeg"
-  );
-  console.log(
-    `snapshot: ${snapshot.length} bytes in ${Date.now() - started}ms, jpeg=${snapshot.readUInt16BE(0) === 0xffd8}`
-  );
+  if (camera === "rtsp") {
+    // rtsp cameras throw on takePicture by design, snapshots come from the prebuffer
+    console.log("snapshot: skipped for rtsp, snapshots come from the rebroadcast prebuffer");
+  } else {
+    const started = Date.now();
+    const snapshot = await sdk.mediaManager.convertMediaObjectToBuffer(
+      await printer.takePicture(),
+      "image/jpeg"
+    );
+    console.log(
+      `snapshot: ${snapshot.length} bytes in ${Date.now() - started}ms, jpeg=${snapshot.readUInt16BE(0) === 0xffd8}`
+    );
+  }
 
   const [vso] = await printer.getVideoStreamOptions();
   const stream = await printer.getVideoStream(vso);

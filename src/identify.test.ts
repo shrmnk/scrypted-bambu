@@ -24,6 +24,10 @@ test("p1s on newer firmware reports a product name on the ota module", () => {
   );
 });
 
+test("x2d reports a product name", () => {
+  assert.equal(modelFromModules([{ product_name: "Bambu Lab X2D" }]), "X2D");
+});
+
 test("legacy board table", () => {
   assert.equal(modelFromModules([{ hw_ver: "AP04", project_name: "C12" }]), "P1S");
   assert.equal(modelFromModules([{ hw_ver: "AP05", project_name: "N2S" }]), "A1");
