@@ -80,7 +80,7 @@ export const interfacesFor = (camera: CameraKind): ScryptedInterface[] => {
   return interfaces;
 };
 
-// x1, h2 and p2 answer on the rtsps port, p1 and a1 do not
+// x1, x2d, h2 and p2 answer on the rtsps port, p1 and a1 do not
 export const detectCamera = (host: string): Promise<CameraKind> => {
   return new Promise((resolve) => {
     let kind: CameraKind = "chamber";
@@ -257,7 +257,7 @@ export class BambuPrinter
       choices: ["chamber", "rtsp"],
       defaultValue: "chamber",
       description:
-        "chamber: P1 and A1 series push JPEG frames on port 6000 and this plugin transcodes them. rtsp: X1, H2 and P2 series serve H.264 over RTSPS on port 322.",
+        "chamber: P1 and A1 series push JPEG frames on port 6000 and this plugin transcodes them. rtsp: X1, X2D, H2 and P2 series serve H.264 over RTSPS on port 322.",
       onPut: () => this.applyCamera()
     },
     encoderArguments: {

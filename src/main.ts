@@ -54,7 +54,7 @@ class BambuProvider extends ScryptedDeviceBase implements DeviceProvider, Device
         choices: ["auto", "chamber", "rtsp"],
         value: "auto",
         description:
-          "auto picks by model: chamber image protocol for P1 and A1, rtsp for X1, H2 and P2. Unknown models are probed on port 322."
+          "auto picks by model: chamber image protocol for P1 and A1, rtsp for X1, X2D, H2 and P2. Unknown models are probed on port 322."
       }
     ];
   }
