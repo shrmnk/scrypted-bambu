@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 
 import { ChamberClient } from "../src/chamber.ts";
 import { FrameFeed } from "../src/feed.ts";
+import { trustPrinterCertificate } from "../src/identify.ts";
 import {
   chamberInputArguments,
   DEFAULT_ENCODER_ARGUMENTS,
@@ -9,8 +10,11 @@ import {
   splitArguments,
   STALE_FRAME_MS
 } from "../src/pipeline.ts";
+import { MemoryTrustStore } from "../src/trust.ts";
+import { accessCodeFromEnvOrArgv } from "./access-code.mts";
 
-const [host, accessCode, seconds = "12"] = process.argv.slice(2);
+const [host, argvCode, seconds = "12"] = process.argv.slice(2);
+const accessCode = accessCodeFromEnvOrArgv(argvCode);
 if (!host || !accessCode) {
   console.error("usage: node tools/stream-check.mts <host> <access code> [seconds]");
   process.exit(2);
@@ -21,7 +25,11 @@ const feed = new FrameFeed(
   FRAME_PACING_MS,
   STALE_FRAME_MS
 );
-const client = new ChamberClient(host, accessCode, console);
+// explicit trust on first use for this run: pin the certificate the printer
+// presents now, before any credential is sent. ChamberClient never pins.
+const trustStore = new MemoryTrustStore();
+await trustPrinterCertificate(host, trustStore);
+const client = new ChamberClient(host, accessCode, console, trustStore);
 client.on("frame", (frame) => feed.push(frame));
 client.start();
 

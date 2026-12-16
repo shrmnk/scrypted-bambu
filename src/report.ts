@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 
 import { MqttClient } from "./mqtt.ts";
+import type { TrustStore } from "./trust.ts";
 
 const RETRY_MIN_MS = 2000;
 const RETRY_MAX_MS = 30000;
@@ -46,18 +47,26 @@ export class ReportClient extends EventEmitter<{ report: [Report] }> {
   private readonly accessCode: string;
   private readonly serial: string;
   private readonly console: Console;
+  private readonly trustStore: TrustStore;
   private client?: MqttClient;
   private stopped = false;
   private failing = false;
   private retryDelay = RETRY_MIN_MS;
   private retryTimer?: NodeJS.Timeout;
 
-  constructor(host: string, accessCode: string, serial: string, console: Console) {
+  constructor(
+    host: string,
+    accessCode: string,
+    serial: string,
+    console: Console,
+    trustStore: TrustStore
+  ) {
     super();
     this.host = host;
     this.accessCode = accessCode;
     this.serial = serial;
     this.console = console;
+    this.trustStore = trustStore;
   }
 
   start() {
@@ -77,7 +86,7 @@ export class ReportClient extends EventEmitter<{ report: [Report] }> {
   }
 
   private connect() {
-    MqttClient.connect(this.host, this.accessCode).then(
+    MqttClient.connect(this.host, this.accessCode, this.trustStore).then(
       (client) => this.attach(client),
       (e: Error) => {
         // a printer that is switched off would log every retry otherwise

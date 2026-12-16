@@ -1,13 +1,21 @@
 import { writeFileSync } from "node:fs";
 
 import { ChamberClient } from "../src/chamber.ts";
+import { trustPrinterCertificate } from "../src/identify.ts";
+import { MemoryTrustStore } from "../src/trust.ts";
+import { accessCodeFromEnvOrArgv } from "./access-code.mts";
 
-const [host, accessCode, count = "3"] = process.argv.slice(2);
+const [host, argvCode, count = "3"] = process.argv.slice(2);
+const accessCode = accessCodeFromEnvOrArgv(argvCode);
 if (!host || !accessCode) {
   console.error("usage: node tools/chamber-probe.mts <host> <access code> [frames]");
   process.exit(2);
 }
-const client = new ChamberClient(host, accessCode, console);
+// explicit trust on first use for this run: pin the certificate the printer
+// presents now, before any credential is sent. ChamberClient never pins.
+const trustStore = new MemoryTrustStore();
+await trustPrinterCertificate(host, trustStore);
+const client = new ChamberClient(host, accessCode, console, trustStore);
 const started = Date.now();
 let n = 0;
 client.on("frame", (frame) => {

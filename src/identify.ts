@@ -2,6 +2,13 @@ import { connect } from "node:tls";
 
 import { MQTT_PORT, MqttClient } from "./mqtt.ts";
 import { PUSHALL, reportTopic, requestTopic } from "./report.ts";
+import {
+  certificateFingerprint,
+  MemoryTrustStore,
+  pinFingerprint,
+  pinFingerprintIfAbsent,
+  type TrustStore
+} from "./trust.ts";
 
 export interface PrinterIdentity {
   serial: string;
@@ -24,19 +31,45 @@ export interface VersionModule {
 const REPORT_GRACE_MS = 3000;
 const TIMEOUT_MS = 10000;
 
-// the printer's certificate is issued to its serial number
-export const readSerial = (host: string): Promise<string> =>
+export interface SerialCertificate {
+  serial: string;
+  fingerprint: string;
+}
+
+// the certificate is issued to the printer serial number. this opens a TLS
+// connection and reads the certificate without sending any credential, so
+// no pin check runs here. callers pin or verify the fingerprint explicitly.
+export const readCertificate = (host: string): Promise<SerialCertificate> =>
   new Promise((resolve, reject) => {
     const socket = connect({ host, port: MQTT_PORT, rejectUnauthorized: false });
     socket.once("error", reject);
     socket.once("secureConnect", () => {
-      const { CN } = socket.getPeerCertificate().subject ?? {};
+      const cert = socket.getPeerCertificate();
+      const { CN } = cert.subject ?? {};
       const serial = typeof CN === "string" ? CN : CN?.[0];
       socket.end();
-      if (serial) resolve(serial);
-      else reject(new Error("printer certificate has no serial number"));
+      if (!serial) {
+        reject(new Error("printer certificate has no serial number"));
+        return;
+      }
+      try {
+        resolve({ serial, fingerprint: certificateFingerprint(cert) });
+      } catch (e) {
+        reject(e as Error);
+      }
     });
   });
+
+// explicit re-trust for the device "Trust certificate" button: read the
+// certificate without sending a credential, then replace the stored pin.
+export const trustPrinterCertificate = async (
+  host: string,
+  trustStore: TrustStore
+): Promise<SerialCertificate> => {
+  const certificate = await readCertificate(host);
+  pinFingerprint(trustStore, host, certificate.fingerprint);
+  return certificate;
+};
 
 // firmware from 2024 on reports a product name. older firmware is told apart by the
 // ap board revision and project code, which bambu reused across models later on
@@ -56,10 +89,16 @@ export const modelFromModules = (modules: VersionModule[]): string | undefined =
 
 export const identifyPrinter = async (
   host: string,
-  accessCode: string
+  accessCode: string,
+  trustStore: TrustStore = new MemoryTrustStore()
 ): Promise<PrinterIdentity> => {
-  const serial = await readSerial(host);
-  const client = await MqttClient.connect(host, accessCode);
+  // the single explicit pinning point: the user just supplied the access code
+  // from the printer screen, so the certificate presented now is pinned when
+  // nothing is pinned yet. a changed certificate throws here, before any
+  // credential is sent, and the stored pin is never overwritten by this path.
+  const { serial, fingerprint } = await readCertificate(host);
+  pinFingerprintIfAbsent(trustStore, host, fingerprint);
+  const client = await MqttClient.connect(host, accessCode, trustStore);
   try {
     const identity: PrinterIdentity = { serial };
     let gotVersion: () => void;

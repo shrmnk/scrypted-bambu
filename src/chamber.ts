@@ -1,6 +1,8 @@
 import { EventEmitter } from "node:events";
 import { connect, type TLSSocket } from "node:tls";
 
+import { verifySocketCertificate, type TrustStore } from "./trust.ts";
+
 export const CHAMBER_PORT = 6000;
 const HEADER_LENGTH = 16;
 const RETRY_MIN_MS = 2000;
@@ -52,16 +54,18 @@ export class ChamberClient extends EventEmitter<{ frame: [Buffer] }> {
   private readonly host: string;
   private readonly accessCode: string;
   private readonly console: Console;
+  private readonly trustStore: TrustStore;
   private socket?: TLSSocket;
   private wanted = false;
   private retryDelay = RETRY_MIN_MS;
   private retryTimer?: NodeJS.Timeout;
 
-  constructor(host: string, accessCode: string, console: Console) {
+  constructor(host: string, accessCode: string, console: Console, trustStore: TrustStore) {
     super();
     this.host = host;
     this.accessCode = accessCode;
     this.console = console;
+    this.trustStore = trustStore;
   }
 
   get connected() {
@@ -88,7 +92,13 @@ export class ChamberClient extends EventEmitter<{ frame: [Buffer] }> {
     const socket = connect({ host: this.host, port: CHAMBER_PORT, rejectUnauthorized: false });
     this.socket = socket;
     socket.setTimeout(SILENCE_TIMEOUT_MS);
-    socket.on("secureConnect", () => socket.write(authPacket(this.accessCode)));
+    // the pinned certificate is checked before the auth packet is written.
+    // an untrusted certificate destroys the socket and the retry loop tries
+    // again, which recovers once the certificate is trusted. this path never pins.
+    socket.on("secureConnect", () => {
+      if (!verifySocketCertificate(socket, this.trustStore, this.host)) return;
+      socket.write(authPacket(this.accessCode));
+    });
     socket.on("data", (chunk: Buffer) => {
       let frames: Buffer[];
       try {

@@ -25,7 +25,7 @@ import { StorageSettings } from "@scrypted/sdk/storage-settings";
 
 import { ChamberClient } from "./chamber.ts";
 import { FrameFeed } from "./feed.ts";
-import { identifyPrinter, type PrinterIdentity } from "./identify.ts";
+import { identifyPrinter, trustPrinterCertificate, type PrinterIdentity } from "./identify.ts";
 import {
   chamberInputArguments,
   DEFAULT_ENCODER_ARGUMENTS,
@@ -34,6 +34,7 @@ import {
   STALE_FRAME_MS
 } from "./pipeline.ts";
 import { chamberLightModes, ledctrl, type Report, ReportClient } from "./report.ts";
+import { StorageTrustStore, type TrustStore } from "./trust.ts";
 
 const { deviceManager, mediaManager } = sdk;
 
@@ -115,7 +116,7 @@ class ChamberSource implements CameraSource {
   constructor(printer: BambuPrinter) {
     this.printer = printer;
     const { host, accessCode } = printer.storageSettings.values;
-    this.client = new ChamberClient(host, accessCode, printer.console);
+    this.client = new ChamberClient(host, accessCode, printer.console, printer.trustStore);
     this.feed = new FrameFeed(
       (count) => {
         this.feedClients = count;
@@ -273,14 +274,23 @@ export class BambuPrinter
 
   // the native id is the serial, see createDevice
   private readonly serial: string;
+  private trustStoreValue?: TrustStore;
+
+  // pins live in the provider storage when the provider created this device,
+  // so device creation and later connections share one pin per host. built
+  // standalone, the device falls back to its own storage.
+  get trustStore(): TrustStore {
+    return (this.trustStoreValue ??= new StorageTrustStore(this.storage));
+  }
   private source?: CameraSource;
   private report?: ReportClient;
   private light?: ChamberLight;
   // last reported mode of each chamber light node
   private readonly lightModes: Record<string, string> = {};
 
-  constructor(nativeId: string) {
+  constructor(nativeId: string, trustStore?: TrustStore) {
     super(nativeId);
+    this.trustStoreValue = trustStore;
     this.serial = nativeId;
     this.storageSettings.options = {
       hide: {
@@ -327,7 +337,8 @@ export class BambuPrinter
       credentials.host,
       credentials.accessCode,
       this.serial,
-      this.console
+      this.console,
+      this.trustStore
     );
     this.report.on("report", (report) => this.onReport(report));
     this.report.start();
@@ -398,7 +409,7 @@ export class BambuPrinter
 
   async refreshInfo() {
     const { host, accessCode } = this.storageSettings.values;
-    await this.register(infoFor(host, await identifyPrinter(host, accessCode)));
+    await this.register(infoFor(host, await identifyPrinter(host, accessCode, this.trustStore)));
   }
 
   async getSettings(): Promise<Setting[]> {
@@ -409,13 +420,28 @@ export class BambuPrinter
         title: "Refresh Printer Info",
         description: "Read the model, firmware and nozzle from the printer again.",
         type: "button"
+      },
+      {
+        key: "trustCertificate",
+        title: "Trust certificate",
+        description:
+          "Pin the current TLS certificate for this printer. Use it when the plugin refuses the connection after the certificate changed, for example after a factory reset or firmware update. The certificate is read without sending the access code.",
+        type: "button"
       }
     ];
   }
 
   putSetting(key: string, value: SettingValue): Promise<void> {
     if (key === "refresh") return this.refreshInfo();
+    if (key === "trustCertificate") return this.trustCertificate();
     return this.storageSettings.putSetting(key, value);
+  }
+
+  private async trustCertificate(): Promise<void> {
+    const { host } = this.storageSettings.values;
+    if (!host) throw new Error("set the ip address first");
+    await trustPrinterCertificate(host, this.trustStore);
+    this.reconnect();
   }
 
   async getVideoStreamOptions(): Promise<ResponseMediaStreamOptions[]> {

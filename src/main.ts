@@ -16,11 +16,18 @@ import {
   infoFor,
   interfacesFor
 } from "./printer.ts";
+import { StorageTrustStore, type TrustStore } from "./trust.ts";
 
 const { deviceManager } = sdk;
 
 class BambuProvider extends ScryptedDeviceBase implements DeviceProvider, DeviceCreator {
   private readonly printers = new Map<string, BambuPrinter>();
+  private trustStoreValue?: TrustStore;
+
+  // one pin per host, shared by every printer device this provider creates
+  private get trustStore(): TrustStore {
+    return (this.trustStoreValue ??= new StorageTrustStore(this.storage));
+  }
 
   constructor(nativeId?: string) {
     super(nativeId);
@@ -63,7 +70,7 @@ class BambuProvider extends ScryptedDeviceBase implements DeviceProvider, Device
     const host = String(settings.host ?? "").trim();
     const accessCode = String(settings.accessCode ?? "").trim();
     if (!host || !accessCode) throw new Error("ip address and access code are required");
-    const identity = await identifyPrinter(host, accessCode);
+    const identity = await identifyPrinter(host, accessCode, this.trustStore);
     const requested = String(settings.camera ?? "auto");
     const camera: CameraKind =
       requested === "auto"
@@ -89,7 +96,7 @@ class BambuProvider extends ScryptedDeviceBase implements DeviceProvider, Device
   async getDevice(nativeId: string): Promise<BambuPrinter> {
     let printer = this.printers.get(nativeId);
     if (!printer) {
-      printer = new BambuPrinter(nativeId);
+      printer = new BambuPrinter(nativeId, this.trustStore);
       this.printers.set(nativeId, printer);
     }
     return printer;

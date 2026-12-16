@@ -1,6 +1,8 @@
 import { EventEmitter } from "node:events";
 import { connect, type TLSSocket } from "node:tls";
 
+import { verifySocketCertificate, type TrustStore } from "./trust.ts";
+
 export const MQTT_PORT = 8883;
 const KEEPALIVE_S = 30;
 
@@ -97,7 +99,10 @@ export class MqttClient extends EventEmitter<{ message: [Message]; error: [Error
   }
 
   // the printer's broker takes username bblp and the lan access code, over a self signed certificate
-  static connect(host: string, accessCode: string): Promise<MqttClient> {
+  // the pinned certificate is checked in secureConnect, before the login
+  // packet is written. an untrusted certificate destroys the socket and
+  // rejects; this path never pins.
+  static connect(host: string, accessCode: string, trustStore: TrustStore): Promise<MqttClient> {
     return new Promise((resolve, reject) => {
       const socket = connect({ host, port: MQTT_PORT, rejectUnauthorized: false });
       const client = new MqttClient(socket);
@@ -114,6 +119,7 @@ export class MqttClient extends EventEmitter<{ message: [Message]; error: [Error
       heard();
       socket.once("error", reject);
       socket.on("secureConnect", () => {
+        if (!verifySocketCertificate(socket, trustStore, host)) return;
         const header = Buffer.concat([
           lengthPrefixed("MQTT"),
           Buffer.from([4, CONNECT_FLAGS_USER_PASS_CLEAN, 0, KEEPALIVE_S])
