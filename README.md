@@ -21,6 +21,10 @@ The RTSP path is written from the published stream URL and has not been tested a
 
 Each printer gets a Chamber Light device that switches the printer's chamber light, both of them on H2 and X2 printers. The plugin keeps an MQTT connection to the printer open for the light's state, so switching it from the printer screen or Bambu Studio shows up in Scrypted too.
 
+## certificate pinning
+
+The printer serves a self signed certificate, so the plugin pins the certificate fingerprint on first use: the fingerprint presented when the device is created is stored, and later connections refuse a different certificate before sending the access code. If the certificate changes, press Trust certificate in the printer settings to pin the new one.
+
 ## caveats
 
 A P1S streams to two chamber camera clients at once. Further connections are accepted but get no frames until a slot frees, then the next one in line starts receiving. Bambu Studio, Bambu Handy, the Home Assistant integration's camera, and this plugin each take a slot, and with the prebuffer on this plugin keeps its slot permanently. The plugin logs when it is waiting for one. Measured on a P1S, and [a forum report](https://forum.bambulab.com/t/does-lan-mode-have-a-maximum-number-of-connections/26983) gives the same number for the P1 series, Bambu documents no limit.
@@ -44,6 +48,8 @@ node tools/identify.mts <ip> <access code>       # serial, model, firmware, nozz
 node tools/chamber-probe.mts <ip> <access code>  # grabs frames, saves the first to /tmp/chamber-probe.jpg
 node tools/stream-check.mts <ip> <access code>   # runs the exact ffmpeg pipeline for 12s and reports output fps
 ```
+
+The tools read the access code from `BAMBU_ACCESS_CODE` when it is set, and warn when the code is passed as an argument instead. Arguments show up in `ps` output and shell history.
 
 ## credits
 
