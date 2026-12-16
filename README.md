@@ -9,7 +9,7 @@ Scrypted support for Bambu Lab printer cameras.
 | P1P, P1S, A1, A1 mini                          | chamber image | the printer pushes JPEG frames over TLS on port 6000 at about 1 fps. the plugin keeps that connection open while something is watching, hands the newest frame back as the snapshot, and has the Rebroadcast plugin transcode the frames to H.264 |
 | X1, X1C, X1E, H2C, H2D, H2D Pro, H2S, P2S, X2D | rtsp          | `rtsps://bblp:<access code>@<ip>:322/streaming/live/1`, handed to Scrypted as a normal RTSP stream. snapshots come from the Rebroadcast prebuffer                                                                                                 |
 
-The RTSP path is written from the published stream URL. It was verified on an X2D on 16 December 2026 (stream flowing, chamber light device listed); other RTSP models have not been tested against real hardware yet. If the stream fails to start, switch the stream's parser to FFmpeg in the camera's Rebroadcast settings and open an issue with the console output.
+The RTSP path is written from the published stream URL. It has been seen streaming on an X2D, the other models have not been tested against real hardware yet. If the stream fails to start, switch the stream's parser to FFmpeg in the camera's Rebroadcast settings and open an issue with the console output.
 
 ## setup
 
