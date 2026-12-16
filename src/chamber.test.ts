@@ -13,14 +13,14 @@ const jpegA = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
 const jpegB = Buffer.from([0xff, 0xd8, 0xff, 0xdb, 9, 9, 0xff, 0xd9]);
 
 test("auth packet layout", () => {
-  const p = authPacket("33569522");
+  const p = authPacket("example-code");
   assert.equal(p.length, 80);
   assert.equal(p.readUInt32LE(0), 0x40);
   assert.equal(p.readUInt32LE(4), 0x3000);
   assert.equal(p.readUInt32LE(8), 0);
   assert.equal(p.readUInt32LE(12), 0);
   assert.equal(p.subarray(16, 48).toString("ascii"), "bblp".padEnd(32, "\0"));
-  assert.equal(p.subarray(48, 80).toString("ascii"), "33569522".padEnd(32, "\0"));
+  assert.equal(p.subarray(48, 80).toString("ascii"), "example-code".padEnd(32, "\0"));
 });
 
 test("two frames in one chunk", () => {
